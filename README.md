@@ -195,10 +195,18 @@ Bạn có thể cài trực tiếp từ thư mục mã nguồn của repository 
 
 ### Cách 2: Đóng gói và cài từ file phát hành `.zip`
 
-1. Đóng gói file `.zip` từ gốc repository (yêu cầu Python 3, thư viện `Pillow` và `node` trong `PATH`):
-   ```bash
-   # Trên Windows PowerShell nên đặt PYTHONUTF8=1 để đọc đúng UTF-8 tiếng Việt
+1. Đóng gói file `.zip` từ gốc repository (yêu cầu Python 3, thư viện `Pillow` và `node` trong `PATH`). Cần tạo trước thư mục đích `output/` vì `scripts/package.py` không tự tạo thư mục cha:
+
+   Trên Windows PowerShell (đặt `PYTHONUTF8=1` để đọc đúng UTF-8 tiếng Việt):
+   ```powershell
+   New-Item -ItemType Directory -Force output | Out-Null
    $env:PYTHONUTF8=1
+   python scripts/package.py output/crawler-Shoppe-v1.1.1.zip
+   ```
+
+   Trên macOS / Linux / Git Bash:
+   ```bash
+   mkdir -p output
    python scripts/package.py output/crawler-Shoppe-v1.1.1.zip
    ```
    File ZIP tạo ra đặt toàn bộ tệp chạy (`manifest.json`, `*.js`, `popup.*`, `icons/`) ở gốc ZIP, kèm `HUONG-DAN.md`, `KIEM-THU.md` và bản sao mã nguồn trong `development/`.
@@ -303,6 +311,10 @@ node --test tests/categories.test.cjs tests/controller.test.cjs tests/runner.tes
 
 # 4. Kiểm tra cú pháp toàn bộ file JS của extension (bash / git-bash)
 for f in extension/*.js; do node --check "$f"; done
+
+# 5. Đóng gói bản phát hành ZIP (tạo trước thư mục output/)
+mkdir -p output
+python scripts/package.py output/crawler-Shoppe-v1.1.1.zip
 ```
 
 Trên Windows PowerShell:
@@ -311,7 +323,8 @@ Trên Windows PowerShell:
 # Kiểm tra cú pháp JS
 Get-ChildItem extension\*.js | ForEach-Object { node --check $_.FullName }
 
-# Đóng gói bản phát hành ZIP (đặt PYTHONUTF8=1 để tránh lỗi mã hóa UTF-8 trên Windows)
+# Đóng gói bản phát hành ZIP (tạo trước output/ và đặt PYTHONUTF8=1 để tránh lỗi mã hóa UTF-8 trên Windows)
+New-Item -ItemType Directory -Force output | Out-Null
 $env:PYTHONUTF8=1
 python scripts/package.py output/crawler-Shoppe-v1.1.1.zip
 ```
