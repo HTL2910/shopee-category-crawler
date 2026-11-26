@@ -42,9 +42,15 @@ shopee-category-crawler/
 ├── scripts/
 │   ├── package.py               # Kiểm tra cú pháp JS, đóng gói ZIP phát hành & xác thực manifest/icon/CRC
 │   └── fixture.cjs              # Lọc HTML danh mục thành fixture sạch
-├── docs/superpowers/
-│   ├── specs/                   # Tài liệu thiết kế v1.0 & mở rộng nhiều danh mục v1.1
-│   └── plans/                   # Kế hoạch triển khai theo từng giai đoạn
+├── docs/
+│   ├── diagrams/                # Sơ đồ kiến trúc & luồng xử lý (HTML/SVG tương tác + PNG @2x)
+│   │   ├── architecture.html
+│   │   ├── architecture.png
+│   │   ├── crawl-export-flow.html
+│   │   └── crawl-export-flow.png
+│   └── superpowers/
+│       ├── specs/               # Tài liệu thiết kế v1.0 & mở rộng nhiều danh mục v1.1
+│       └── plans/               # Kế hoạch triển khai theo từng giai đoạn
 ├── package.json                 # Khai báo script npm test và devDependency jsdom@26.1.0
 ├── TEST-REPORT.md               # Báo cáo kiểm chứng và giới hạn xác minh (đóng gói thành KIEM-THU.md)
 ├── PROGRESS.md                  # Nhật ký triển khai qua các phiên bản
@@ -57,60 +63,9 @@ shopee-category-crawler/
 
 Toàn bộ phần mở rộng chạy cục bộ trên trình duyệt, không phụ thuộc thư viện bên ngoài lúc chạy. Hai mô-đun dùng chung (`policy.js`, `categories.js`) được nạp theo chuẩn UMD ở nhiều ngữ cảnh khác nhau để đảm bảo quy tắc phạm vi URL và gom nhóm luôn nhất quán.
 
-```mermaid
-flowchart TD
-    subgraph UI["Giao diện Popup (extension/)"]
-        Popup["popup.html / popup.js / popup.css (Quản lý phiên, chọn danh mục & Log)"]
-        LocalPref["localStorage (khóa category-selection)"]
-        ExportMod["export.js (SCExport: xlsxGroups, csvGroups, ZIP/OOXML)"]
-        Popup --> LocalPref
-        Popup --> ExportMod
-    end
+![Kiến trúc hệ thống crawler Shoppe: Popup UI và SCExport, mô-đun dùng chung SCPolicy và SCCategories, Service Worker SCController, Chrome Storage và Tabs APIs cùng Content Script và SCAdapter trên shopee.vn](docs/diagrams/architecture.png)
 
-    subgraph Shared["Mô-đun dùng chung (UMD)"]
-        Pol["policy.js (SCPolicy: category, scope, firstUrl, mergeRows, fresh, decide)"]
-        Cat["categories.js (SCCategories: 27 presets, normalize, migrate, groups)"]
-        Cat --> Pol
-    end
-
-    subgraph SW["Service Worker MV3 (extension/)"]
-        BG["background.js (Router kênh SC, compact state, sự kiện tabs)"]
-        Ctrl["controller.js (SCController: hàng đợi tuần tự, checkpoint, log tối đa 300)"]
-        BG --> Ctrl
-    end
-
-    subgraph CS["Content Script trên shopee.vn/* (document_idle)"]
-        Content["content.js (pulse mỗi 1 giây, blocked, lắng nghe SC_CANCEL)"]
-        Runner["runner.js (SCRunner.runPage: cuộn, timeout 30s/180s, 3 mẫu ổn định)"]
-        Adapter["adapter.js (SCAdapter.scan: trích xuất thẻ SP & bộ phân trang)"]
-        Content --> Runner
-        Content --> Adapter
-    end
-
-    subgraph ChromeAPI["Chrome Extension APIs"]
-        StoreLocal["chrome.storage.local (khóa crawl: trạng thái, rows, logs)"]
-        StoreSess["chrome.storage.session (khóa browserSession)"]
-        TabsAPI["chrome.tabs (get, update, sendMessage, onUpdated, onRemoved)"]
-        ShopeeTab["Tab trình duyệt shopee.vn"]
-    end
-
-    Popup --> Cat
-    Popup --> Pol
-    BG --> Cat
-    Ctrl --> Pol
-    Ctrl --> Cat
-    Runner --> Pol
-    Popup -->|"START / RESUME / STOP / STATUS / EXPORT / UI_LOG"| BG
-    Content -->|"HELLO / PROGRESS / PAGE / ERROR"| BG
-    BG -->|"SC_CANCEL (tabs.sendMessage)"| Content
-    BG --> StoreLocal
-    BG --> StoreSess
-    BG --> TabsAPI
-    TabsAPI -->|"onUpdated (TAB_URL) / onRemoved (TAB_CLOSED)"| BG
-    TabsAPI -->|"tabs.update (checkpointUrl)"| ShopeeTab
-    ShopeeTab -->|"DOM .shopee-search-item-result"| Adapter
-    ExportMod -->|"Blob download (.xlsx / .csv)"| Popup
-```
+*Nguồn sơ đồ tương tác (HTML/SVG): [`docs/diagrams/architecture.html`](docs/diagrams/architecture.html)*
 
 ---
 
@@ -118,67 +73,9 @@ flowchart TD
 
 Mọi bước chuyển trang và chuyển danh mục đều tuân theo nguyên tắc **lưu bền vững vào `chrome.storage.local` trước khi gọi `chrome.tabs.update`**, giúp tránh mất dữ liệu khi dừng giữa chừng, đóng tab hoặc khởi động lại Chrome.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Popup as popup.js
-    participant SW as background.js, controller.js
-    participant Store as chrome.storage.local
-    participant Tabs as chrome.tabs
-    participant CS as content.js, runner.js, adapter.js
+![Chu trình thu thập nhiều danh mục và xuất Excel: hàng đợi danh mục, điều hướng chrome.tabs.update, cuộn đọc DOM, lưu checkpoint bền vững trước khi chuyển trang và xuất XLSX nhiều sheet](docs/diagrams/crawl-export-flow.png)
 
-    Popup->>SW: START (tabId, danh sách categories qua SCCategories.normalize)
-    SW->>Store: Ghi trạng thái crawl mới (categoryIndex=0, expectedPage=0, RUN_STARTED)
-    SW->>Tabs: tabs.update(tabId, checkpointUrl)
-    Note over SW,Tabs: Nếu quá 45 giây không nhận được HELLO sẽ báo NAVIGATION_TIMEOUT
-
-    loop Lặp qua từng danh mục trong hàng đợi (categories)
-        loop Lặp từ trang 1 đến trang cuối được xác nhận
-            CS->>SW: HELLO (documentId, url) - thăm dò mỗi 1 giây
-            SW->>Store: Gán owner = documentId, xóa navigationStartedAt, ghi PAGE_CONNECTED
-            SW-->>CS: Trả state (runId, scope, expectedPage, previousSignature)
-
-            Note over CS: SCRunner.runPage cuộn trang và gọi SCAdapter.scan đọc DOM
-            opt Đúng trang nhưng chưa có link sản phẩm (placeholder)
-                CS->>SW: PROGRESS (cardCount, missing)
-                Note over CS: Cuộn kích hoạt lazy-load tối đa 180 giây, nếu vẫn trống báo PRODUCTS_NOT_READY
-            end
-
-            CS->>SW: PROGRESS (khi fingerprint đổi, chờ trang mới tối đa 30 giây)
-            SW->>Store: SCPolicy.mergeRows (loại trùng shop_id và item_id) rồi lưu cục bộ
-
-            Note over CS: Đạt 3 mẫu liên tiếp ổn định ở đáy trang và missing == 0 (tối đa 180 giây)
-            CS->>SW: PAGE (scan hoàn chỉnh)
-            SW->>SW: SCPolicy.decide (xác thực trang, fresh signature, atEnd hoặc nextUrl)
-
-            alt Còn trang kế tiếp trong danh mục hiện tại
-                SW->>Store: Ghi PAGE_SAVED, tăng expectedPage, lưu checkpointUrl mới
-                SW->>Tabs: tabs.update(tabId, nextUrl)
-            else Hoàn tất danh mục hiện tại và còn danh mục kế tiếp
-                SW->>Store: Lưu trữ rows/pages vào categories[i], tăng categoryIndex, tạo runId mới
-                SW->>Tabs: tabs.update(tabId, nextCategory.url)
-            else Hoàn tất danh mục cuối cùng
-                SW->>Store: Đánh dấu status = completed, ghi RUN_COMPLETED
-            end
-        end
-    end
-
-    opt Dừng và tiếp tục phiên bất kỳ lúc nào
-        Popup->>SW: STOP
-        SW->>CS: tabs.sendMessage(tabId, SC_CANCEL)
-        SW->>Store: Ghi status = paused (giữ nguyên dữ liệu và checkpointUrl)
-        Popup->>SW: RESUME (tabId)
-        SW->>Store: Tạo runId mới, status = running, ghi RUN_RESUMED
-        SW->>Tabs: tabs.update(tabId, checkpointUrl)
-    end
-
-    opt Xuất dữ liệu (giữa phiên hoặc khi hoàn tất)
-        Popup->>SW: EXPORT
-        SW->>Store: Đọc crawl và gom nhóm qua SCCategories.groups
-        SW-->>Popup: Trả đầy đủ dữ liệu groups
-        Popup->>Popup: SCExport.xlsxGroups hoặc csvGroups tạo Blob tải .xlsx / .csv
-    end
-```
+*Nguồn sơ đồ tương tác (HTML/SVG): [`docs/diagrams/crawl-export-flow.html`](docs/diagrams/crawl-export-flow.html)*
 
 ---
 

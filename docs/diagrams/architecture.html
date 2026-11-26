@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kiến trúc hệ thống · crawler Shoppe</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      color: var(--color-ink);
+      margin-bottom: 0.5rem;
+    }
+
+    .subtitle {
+      font-size: 0.875rem;
+      color: var(--color-muted);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 1072px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Kiến trúc hệ thống · crawler Shoppe v1.1.1 · MV3</p>
+    <h1>Kiến trúc tiện ích crawler Shoppe</h1>
+    <p class="subtitle">Popup, mô-đun UMD dùng chung, Service Worker điều phối kênh SC, Content Script trên shopee.vn và Chrome Extension APIs.</p>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1072 560" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="shopee-arch-title shopee-arch-desc">
+        <title id="shopee-arch-title">Kiến trúc hệ thống crawler Shoppe</title>
+        <desc id="shopee-arch-desc">Sơ đồ kiến trúc Manifest V3 kết nối Popup UI và SCExport với Service Worker SCController, mô-đun dùng chung SCPolicy và SCCategories, Chrome Storage/Tabs APIs, cùng Content Script và SCAdapter trên shopee.vn.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+        </defs>
+
+        <!-- Clean editorial paper ground -->
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- ===============================================================
+             ZONES (3 flat zones — painted first, behind arrows and nodes)
+             =============================================================== -->
+        <!-- Zone 1: Chrome Extension APIs -->
+        <rect x="320" y="32" width="444" height="120" rx="8"
+              fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <rect x="336" y="36" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="380" y="45" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.14em">CHROME APIS</text>
+
+        <!-- Zone 2: Popup Extension -->
+        <rect x="32" y="180" width="240" height="288" rx="8"
+              fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <rect x="48" y="184" width="104" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="100" y="193" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.14em">POPUP EXTENSION</text>
+
+        <!-- Zone 3: Shopee Tab Content Script -->
+        <rect x="800" y="180" width="240" height="288" rx="8"
+              fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <rect x="812" y="184" width="92" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="858" y="193" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.14em">TAB SHOPEE.VN</text>
+
+        <!-- ===============================================================
+             CONNECTORS (12 orthogonal arrows — drawn before labels and nodes)
+             =============================================================== -->
+        <!-- A1: Popup UI -> Bộ điều phối MV3 (START / STOP / RESUME / EXPORT) -->
+        <line x1="256" y1="228" x2="408" y2="228" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- A2: Bộ điều phối MV3 -> Popup UI (STATUS / EXPORT groups, dashed return) -->
+        <line x1="408" y1="264" x2="256" y2="264" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- A3: Popup UI -> Xuất XLSX / CSV -->
+        <line x1="152" y1="296" x2="152" y2="368" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- A4: Popup UI -> Chính sách & Danh mục (shared UMD, dashed) -->
+        <path d="M 256,284 H 316 Q 324,284 324,292 V 400 Q 324,408 332,408 H 408"
+              fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- A5: Bộ điều phối MV3 -> Chính sách & Danh mục (importScripts) -->
+        <line x1="528" y1="296" x2="528" y2="368" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- A6: Bộ điều phối MV3 -> Chrome Storage (read/write crawl & browserSession) -->
+        <line x1="452" y1="212" x2="452" y2="136" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- A7: Bộ điều phối MV3 -> Chrome Tabs API (PRIMARY CORAL: tabs.update / cancel) -->
+        <line x1="572" y1="212" x2="572" y2="136" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- A8: Chrome Tabs API -> Bộ điều phối MV3 (onUpdated TAB_URL / onRemoved TAB_CLOSED) -->
+        <line x1="628" y1="136" x2="628" y2="212" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- A9: Chrome Tabs API -> Content & Runner (navigate checkpointUrl / sendMessage SC_CANCEL) -->
+        <path d="M 748,100 H 912 Q 920,100 920,108 V 212"
+              fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- A10: Content & Runner -> Bộ điều phối MV3 (HELLO / PROGRESS / PAGE / ERROR) -->
+        <line x1="816" y1="240" x2="648" y2="240" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- A11: Content & Runner -> Chính sách & Danh mục (shared UMD, dashed) -->
+        <path d="M 816,280 H 756 Q 748,280 748,288 V 400 Q 748,408 740,408 H 648"
+              fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+        <!-- A12: Content & Runner -> Trích xuất DOM (SCAdapter.scan) -->
+        <line x1="920" y1="296" x2="920" y2="368" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- ===============================================================
+             ARROW LABELS (each on an opaque paper mask, 8px clear of stroke)
+             =============================================================== -->
+        <!-- A1 label -->
+        <rect x="288" y="208" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="332" y="217" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">START / EXPORT</text>
+
+        <!-- A2 label -->
+        <rect x="292" y="244" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="334" y="253" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">STATUS / DATA</text>
+
+        <!-- A3 label -->
+        <rect x="160" y="324" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="194" y="333" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">XLSX / CSV</text>
+
+        <!-- A4 label -->
+        <rect x="332" y="340" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="364" y="349" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">NORMALIZE</text>
+
+        <!-- A5 label -->
+        <rect x="536" y="324" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="580" y="333" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">DECIDE / MERGE</text>
+
+        <!-- A6 label -->
+        <rect x="368" y="168" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="406" y="177" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">READ / WRITE</text>
+
+        <!-- A7 label (coral) -->
+        <rect x="492" y="168" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="528" y="177" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">TABS.UPDATE</text>
+
+        <!-- A8 label -->
+        <rect x="636" y="168" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="674" y="177" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">URL / CLOSED</text>
+
+        <!-- A9 label -->
+        <rect x="788" y="80" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="832" y="89" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">LOAD / CANCEL</text>
+
+        <!-- A10 label -->
+        <rect x="692" y="220" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="732" y="229" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">HELLO / PAGE</text>
+
+        <!-- A11 label -->
+        <rect x="656" y="340" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="698" y="349" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">SCOPE / FRESH</text>
+
+        <!-- A12 label -->
+        <rect x="928" y="324" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="958" y="333" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.06em">SCAN DOM</text>
+
+        <!-- ===============================================================
+             NODES (8 nodes — painted after arrows and labels)
+             =============================================================== -->
+        <!-- Node 1: Popup UI (input) -->
+        <rect x="48" y="212" width="208" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="48" y="212" width="208" height="84" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="56" y="220" width="24" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="68" y="229" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">UI</text>
+        <text x="152" y="254" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Popup UI</text>
+        <text x="152" y="274" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">popup.html/js · localStorage</text>
+
+        <!-- Node 2: Xuất XLSX / CSV (backend) -->
+        <rect x="48" y="368" width="208" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="48" y="368" width="208" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="56" y="376" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="72" y="385" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">OUT</text>
+        <text x="152" y="410" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Xuất XLSX / CSV</text>
+        <text x="152" y="430" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">export.js · SCExport</text>
+
+        <!-- Node 3: Bộ điều phối MV3 (FOCAL CORAL) -->
+        <rect x="408" y="212" width="240" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="408" y="212" width="240" height="84" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="416" y="220" width="24" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="428" y="229" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SW</text>
+        <text x="528" y="254" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Bộ điều phối MV3</text>
+        <text x="528" y="274" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">background.js · controller.js</text>
+
+        <!-- Node 4: Chính sách & Danh mục (shared UMD, backend) -->
+        <rect x="408" y="368" width="240" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="408" y="368" width="240" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="416" y="376" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="432" y="385" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">UMD</text>
+        <text x="528" y="410" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Chính sách &amp; Danh mục</text>
+        <text x="528" y="430" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">policy.js · categories.js</text>
+
+        <!-- Node 5: Chrome Storage (store) -->
+        <rect x="336" y="64" width="188" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="336" y="64" width="188" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="344" y="72" width="36" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="362" y="81" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+        <text x="430" y="102" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Chrome Storage</text>
+        <text x="430" y="120" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">storage.local · session</text>
+
+        <!-- Node 6: Chrome Tabs API (external) -->
+        <rect x="548" y="64" width="200" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="548" y="64" width="200" height="72" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="556" y="72" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="570" y="81" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="648" y="102" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Chrome Tabs API</text>
+        <text x="648" y="120" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">chrome.tabs · events</text>
+
+        <!-- Node 7: Content & Runner (backend) -->
+        <rect x="816" y="212" width="208" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="816" y="212" width="208" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="824" y="220" width="24" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="836" y="229" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CS</text>
+        <text x="920" y="254" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Content &amp; Runner</text>
+        <text x="920" y="274" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">content.js · runner.js</text>
+
+        <!-- Node 8: Trích xuất DOM (backend) -->
+        <rect x="816" y="368" width="208" height="84" rx="6" fill="#f5f5f5"/>
+        <rect x="816" y="368" width="208" height="84" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="824" y="376" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="840" y="385" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DOM</text>
+        <text x="920" y="410" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Trích xuất DOM</text>
+        <text x="920" y="430" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">adapter.js · SCAdapter</text>
+
+        <!-- ===============================================================
+             LEGEND STRIP
+             =============================================================== -->
+        <line x1="32" y1="492" x2="1040" y2="492" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <text x="32" y="510" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">CHÚ THÍCH</text>
+
+        <rect x="32" y="528" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="52" y="536" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Điều phối chính (MV3)</text>
+
+        <rect x="192" y="528" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="212" y="536" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Mô-đun xử lý / UMD</text>
+
+        <rect x="348" y="528" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="368" y="536" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Lưu trữ cục bộ</text>
+
+        <rect x="476" y="528" width="14" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <text x="496" y="536" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Giao diện người dùng</text>
+
+        <line x1="636" y1="534" x2="664" y2="534" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="672" y="536" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Điều hướng chính</text>
+
+        <line x1="784" y1="534" x2="812" y2="534" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="820" y="536" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Lệnh / API</text>
+
+        <line x1="896" y1="534" x2="924" y2="534" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <text x="932" y="536" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Phản hồi / UMD</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
