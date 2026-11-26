@@ -111,8 +111,9 @@
   }
 ];
  function nameOf(url){
-  const known=presets.find(x=>P.category(x.url)===P.category(url));if(known)return known.name;
-  const path=new URL(url).pathname;try{return decodeURIComponent(path.split('/').pop().replace(/-cat\..*$/,'')).replace(/-/g,' ').trim()||'Danh mục';}catch{return 'Danh mục';}
+  const cat=P.category(url);
+  if(cat){const known=presets.find(x=>P.category(x.url)===cat);if(known)return known.name;}
+  try{const path=new URL(url).pathname;return decodeURIComponent(path.split('/').pop().replace(/-cat\..*$/,'')).replace(/-/g,' ').trim()||'Danh mục';}catch{return 'Danh mục';}
  }
  function allowedTab(url){try{const u=new URL(url);return u.protocol==='https:'&&['shopee.vn','www.shopee.vn'].includes(u.hostname)&&!u.username&&!u.password&&!u.port;}catch{return false;}}
  function normalize(entries){

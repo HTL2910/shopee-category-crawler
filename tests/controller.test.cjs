@@ -122,3 +122,116 @@ test('failed boundary save cannot navigate to the next category',async()=>{
  const h=setup();h.url(root);const r=await h.ctrl.handle({type:'START',tabId:7,categories:batch});await claim(h,r.state);await h.ctrl.handle({type:'PROGRESS',runId:r.state.runId,scan:scan(1,[1],1)},sender);h.fail(true);
  const res=await h.ctrl.handle({type:'PAGE',runId:r.state.runId,scan:scan(1,[1],1)},sender);assert.equal(res.ok,false);assert.equal(h.nav.length,1);assert.equal(h.data.categoryIndex,0);assert.equal(h.data.rows.length,1);
 });
+test('P0-1: cold restart STOP recovers persisted tabId to send SC_CANCEL and clears volatileError',async()=>{
+ const h=setup();const s=await start(h);await claim(h,s);
+ const persisted=structuredClone(h.data);
+ const cold=setup(persisted);
+ cold.deps.readLiveTab=async()=>7;
+ const stopRes=await cold.ctrl.handle({type:'STOP'});
+ assert.equal(stopRes.state.status,'paused');
+ assert.ok(cold.cancel.includes(7),'expected SC_CANCEL sent to recovered tabId');
+
+ // Also verify recovery directly from persisted meta when readLiveTab returns null
+ const coldNoSession=setup(structuredClone(persisted));
+ coldNoSession.deps.readLiveTab=async()=>null;
+ await coldNoSession.ctrl.handle({type:'STOP'});
+ assert.ok(coldNoSession.cancel.includes(7),'expected SC_CANCEL recovered from persisted state.tabId');
+
+ // Verify volatileError is cleared after fallback persistence succeeds and after STOP
+ const hErr=setup();const sErr=await start(hErr);await claim(hErr,sErr);
+ let writes=0;const origWrite=hErr.deps.write;
+ hErr.deps.write=async st=>{writes++;if(writes===1)throw Error('transient disk error');return origWrite(st);};
+ const failed=await hErr.ctrl.handle({type:'PROGRESS',runId:sErr.runId,scan:scan(1,[1])},sender);
+ assert.equal(failed.ok,false);
+ assert.equal(hErr.data.status,'error');
+ const st=await hErr.ctrl.handle({type:'STATUS'});
+ assert.equal(st.state.status,'error');
+ assert.match(st.state.logs.at(-1).code,/STORAGE_FAILED/);
+ // Now ensure STOP clears volatileError even if fallback write had failed
+ const hErr2=setup();const sErr2=await start(hErr2);await claim(hErr2,sErr2);
+ hErr2.fail(true);
+ await hErr2.ctrl.handle({type:'PROGRESS',runId:sErr2.runId,scan:scan(1,[1])},sender);
+ hErr2.fail(false);
+ await hErr2.ctrl.handle({type:'STOP'});
+ const afterStop=await hErr2.ctrl.handle({type:'STATUS'});
+ assert.equal(afterStop.state.status,'paused');
+});
+test('P0-2: TAB_URL strips Shopee tracking params and reports login/captcha as VERIFICATION_REQUIRED',async()=>{
+ const h=setup();await start(h);
+ await h.ctrl.handle({type:'TAB_URL',tabId:7,url:root+'?page=0&sp_atk=abc&xptdk=def&is_from_login=true&utm_source=ig'});
+ assert.equal(h.data.status,'running');
+
+ await h.ctrl.handle({type:'TAB_URL',tabId:7,url:'https://shopee.vn/buyer/login?next='+encodeURIComponent(root)});
+ assert.equal(h.data.status,'error');
+ assert.equal(h.data.logs.at(-1).code,'VERIFICATION_REQUIRED');
+
+ const h2=setup();await start(h2);
+ await h2.ctrl.handle({type:'TAB_URL',tabId:7,url:'https://shopee.vn/verify/captcha?foo=1'});
+ assert.equal(h2.data.status,'error');
+ assert.equal(h2.data.logs.at(-1).code,'VERIFICATION_REQUIRED');
+});
+test('P0-3 & P0-4: sharded storage isolates archived category rows and chrome.alarms watchdog fires NAVIGATION_TIMEOUT',async()=>{
+ let meta=null,clock=1000,tabUrl=root;
+ const shards=new Map(),reads=[],writes=[],alarms=[],cleared=[],wakes=[],nav=[];
+ const ctrl=C.create({
+  now:()=>clock,
+  readMeta:async()=>structuredClone(meta),
+  writeMeta:async s=>{meta=structuredClone(s);},
+  readRows:async i=>{reads.push(i);return structuredClone(shards.get(i)||{rows:[],pages:{}});},
+  writeRows:async(i,rows,pages)=>{writes.push(i);shards.set(i,structuredClone({rows,pages}));},
+  clearRows:async n=>{for(let i=0;i<n;i++)shards.delete(i);},
+  readAllGroups:async m=>m.categories.map((c,i)=>({name:c.name,url:c.url,status:i===m.categoryIndex?m.status:c.status,rows:(shards.get(i)?.rows)||[],pagesDone:Object.keys(shards.get(i)?.pages||{}).length,total:i===m.categoryIndex?m.total:c.total})),
+  setNavAlarm:async ms=>{alarms.push(ms);},
+  clearNavAlarm:async()=>{cleared.push(clock);},
+  wake:async id=>{wakes.push(id);},
+  sessionId:async()=>'browser1',uuid:(()=>{let n=0;return()=>'r'+(++n);})(),
+  getTab:async()=>({id:7,url:tabUrl}),
+  navigate:async(id,url)=>{nav.push(url);tabUrl=url;},
+  cancel:async()=>{}
+ });
+ const r1=await ctrl.handle({type:'START',tabId:7,categories:batch});
+ assert.equal(r1.ok,true);
+ assert.equal(alarms.length,1);
+ assert.equal(wakes.length,1);
+ assert.equal(meta.rows,undefined);
+
+ // STATUS must never read row shards
+ reads.length=0;
+ const st=await ctrl.handle({type:'STATUS'});
+ assert.equal(reads.length,0);
+ assert.equal(st.state.status,'running');
+
+ // HELLO connects and clears alarm
+ const hello=await ctrl.handle({type:'HELLO'},sender);
+ assert.equal(hello.active,true);
+ assert.equal(cleared.length,1);
+
+ // Complete category 0 -> archives to shard 0 and advances to category 1
+ const p1=await ctrl.handle({type:'PAGE',runId:r1.state.runId,scan:scan(1,[1],1)},sender);
+ assert.equal(p1.state.categoryIndex,1);
+ assert.equal(alarms.length,2);
+ assert.deepEqual(writes,[0]);
+
+ // Category 1 PROGRESS/PAGE must NEVER read or write shard 0
+ reads.length=0;writes.length=0;
+ const from2={...sender,url:second+'?page=0',documentId:'doc2'};
+ await ctrl.handle({type:'HELLO'},from2);
+ await ctrl.handle({type:'PAGE',runId:p1.state.runId,scan:scan(1,[2],1)},from2);
+ assert.ok(!reads.includes(0),'archived shard 0 must not be read during category 1');
+ assert.ok(!writes.includes(0),'archived shard 0 must not be rewritten during category 1');
+ assert.equal(meta.status,'completed');
+
+ // EXPORT reads all shards
+ const exp=await ctrl.handle({type:'EXPORT'});
+ assert.equal(exp.state.groups.length,2);
+ assert.equal(exp.state.groups[0].rows[0].item_id,'1');
+ assert.equal(exp.state.groups[1].rows[0].item_id,'2');
+
+ // Alarm timeout check triggers NAVIGATION_TIMEOUT when popup is closed
+ const r2=await ctrl.handle({type:'START',tabId:7,replace:true,categories:[batch[0]]});
+ assert.equal(r2.state.status,'running');
+ clock+=46000;
+ const timeout=await ctrl.handle({type:'NAV_TIMEOUT_CHECK'});
+ assert.equal(timeout.state.status,'error');
+ assert.equal(timeout.state.logs.at(-1).code,'NAVIGATION_TIMEOUT');
+});

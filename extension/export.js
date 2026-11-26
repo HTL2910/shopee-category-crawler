@@ -4,7 +4,9 @@
  const numberKeys=new Set(['price_vnd','price_min','price_max','sold_number','first_page']);
  function csv(rows,fields=columns){const cell=(v,key)=>{let s=String(v??'');if(/^\s*[=+\-@]/.test(s)||['shop_id','item_id'].includes(key)&&s)s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+[fields.map(c=>cell(c[1])).join(','),...rows.map(r=>fields.map(c=>cell(r[c[0]],c[0])).join(','))].join('\r\n');}
  const encoder=new TextEncoder();
- const xml=v=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ const wellFormed=v=>{const s=String(v??'');return typeof s.toWellFormed==='function'?s.toWellFormed():s;};
+ const excelText=v=>wellFormed(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/_x([0-9a-fA-F]{4})_/g,'_x005F_x$1_');
+ const xml=v=>excelText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
  const col=n=>{let s='';for(n++;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s;};
  const crcTable=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
  function crc(bytes){let c=0xffffffff;for(const b of bytes)c=crcTable[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0;}
@@ -16,14 +18,14 @@
  const main='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
  function worksheet(rows){
   if(rows.length>1048575)throw Error('Vượt số dòng tối đa của một sheet Excel. Hãy xuất CSV.');
-  const cell=(value,key,c,r,header=false)=>{const ref=col(c)+r;if(value===null||value===undefined||value==='')return `<c r="${ref}"/>`;if(!header&&numberKeys.has(key)&&typeof value==='number'&&Number.isFinite(value))return `<c r="${ref}" s="2"><v>${value}</v></c>`;if(String(value).length>32767)throw Error('Có ô vượt giới hạn 32.767 ký tự của Excel. Hãy xuất CSV.');return `<c r="${ref}" t="inlineStr"${header?' s="1"':''}><is><t xml:space="preserve">${xml(value)}</t></is></c>`;};
+  const cell=(value,key,c,r,header=false)=>{const ref=col(c)+r;if(value===null||value===undefined||value==='')return `<c r="${ref}"/>`;if(!header&&numberKeys.has(key)&&typeof value==='number'&&Number.isFinite(value))return `<c r="${ref}" s="2"><v>${value}</v></c>`;const text=excelText(value);if(text.length>32767)throw Error('Có ô vượt giới hạn 32.767 ký tự của Excel. Hãy xuất CSV.');return `<c r="${ref}" t="inlineStr"${header?' s="1"':''}><is><t xml:space="preserve">${text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}</t></is></c>`;};
   const sheetRows=[`<row r="1">${columns.map((c,i)=>cell(c[1],c[0],i,1,true)).join('')}</row>`,...rows.map((r,i)=>`<row r="${i+2}">${columns.map((c,j)=>cell(r[c[0]],c[0],j,i+2)).join('')}</row>`)];
   return `<worksheet xmlns="${main}"><dimension ref="A1:P${rows.length+1}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="2" width="24" customWidth="1"/><col min="3" max="3" width="65" customWidth="1"/><col min="4" max="16" width="24" customWidth="1"/></cols><sheetData>${sheetRows.join('')}</sheetData><autoFilter ref="A1:P${rows.length+1}"/></worksheet>`;
  }
  function sheetNames(groups){
   const used=new Set();return groups.map((g,index)=>{
-   const base=String(g.name||'Danh mục '+(index+1)).replace(/[\ufffe\uffff]/g,'').replace(/[\[\]:*?\/\\\x00-\x1f]/g,'_').replace(/^'+|'+$/g,'').trim()||'Danh mục';
-   const cut=(s,n)=>s.slice(0,n).replace(/[\uD800-\uDBFF]$/,'').replace(/'+$/,'');
+   const base=wellFormed(g.name||'Danh mục '+(index+1)).replace(/[\ufffe\uffff]/g,'').replace(/[\[\]:*?\/\\\x00-\x1f]/g,'_').trim().replace(/^[\s']+|[\s']+$/g,'').trim()||'Danh mục';
+   const cut=(s,n)=>s.slice(0,n).replace(/[\uD800-\uDBFF]$/,'').replace(/[\s']+$/,'')||'Danh mục';
    let name=cut(base,31),suffix=1;
    while(used.has(name.toLowerCase())||name.toLowerCase()==='history'){const tail=' ('+(++suffix)+')';name=cut(base,31-tail.length)+tail;}
    used.add(name.toLowerCase());return name;
@@ -43,5 +45,5 @@
  }
  function xlsx(rows){return xlsxGroups([{name:'Sản phẩm',rows}]);}
  function csvGroups(groups){return csv(groups.flatMap(g=>(g.rows||[]).map(r=>({...r,category_name:g.name,category_url:g.url}))),[...columns,['category_name','Tên danh mục'],['category_url','URL danh mục']]);}
- return {csv,xlsx,xlsxGroups,csvGroups,columns};
+ return {csv,xlsx,xlsxGroups,csvGroups,columns,sheetNames,xml};
 });

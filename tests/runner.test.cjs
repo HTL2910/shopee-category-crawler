@@ -31,3 +31,27 @@ test('permanent placeholders report product loading failure with no false page c
  await assert.rejects(R.runPage(h.state,h.io),e=>e.code==='PRODUCTS_NOT_READY'&&e.level==='warn'&&/đúng trang 1/.test(e.message));
  assert.ok(h.io.now()>=180000);assert.equal(h.calls.includes('PAGE'),false);assert.ok(h.calls.includes('PROGRESS'));
 });
+test('P0-6: transition timeout resets after placeholder warming so overlapping first card does not fail immediately',async()=>{
+ const h=fake();h.state.previousSignature='1:1';
+ h.io.scan=()=>{
+  const t=h.io.now();
+  if(t<40000)return {page:1,total:2,rows:[],signature:'',missing:30,cardCount:30,nextUrl:root+'?page=1',atEnd:false};
+  if(t<46000)return {page:1,total:2,rows:[{shop_id:'1',item_id:'1'}],signature:'1:1',missing:29,cardCount:30,nextUrl:root+'?page=1',atEnd:false};
+  return {page:1,total:2,rows:[{shop_id:'1',item_id:'2'}],signature:'1:2',missing:0,cardCount:1,nextUrl:root+'?page=1',atEnd:false};
+ };
+ await R.runPage(h.state,h.io);
+ assert.equal(h.calls.filter(x=>x==='PAGE').length,1);
+ assert.ok(h.io.now()>=46000);
+});
+test('P0-6: reaching bottom with missing cards cycles scroll back to top to hydrate upper cards',async()=>{
+ const h=fake();let y=0,scrollTops=0,hydrated=false;
+ h.io.atBottom=()=>y>=800;
+ h.io.scroll=top=>{
+  if(top){scrollTops++;y=0;if(scrollTops>=2)hydrated=true;}
+  else y=Math.min(800,y+400);
+ };
+ h.io.scan=()=>({page:1,total:2,rows:[{shop_id:'1',item_id:'1'}],signature:'1:1',missing:hydrated?0:3,cardCount:4,nextUrl:root+'?page=1',atEnd:false});
+ await R.runPage(h.state,h.io);
+ assert.ok(scrollTops>=2,'expected scroll(true) recovery cycle back to top');
+ assert.equal(h.calls.filter(x=>x==='PAGE').length,1);
+});

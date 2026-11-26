@@ -4,7 +4,7 @@
 ![Manifest](https://img.shields.io/badge/Chrome-Manifest%20V3-4285f4)
 ![Chrome](https://img.shields.io/badge/Chrome-120%2B-34a853)
 ![Runtime Deps](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-58%20unit%20%26%20DOM-007ec6)
+![Tests](https://img.shields.io/badge/tests-71%20unit%20%26%20DOM-007ec6)
 
 Extension Chrome (Manifest V3) dành cho Shopee Việt Nam (`shopee.vn`): chọn nhiều danh mục hoặc dán danh sách URL, tự động cuộn và chuyển hết các trang của từng danh mục, lưu tiến độ bền vững sau mỗi trang rồi tự chuyển sang danh mục kế tiếp. Xuất một file **Excel `.xlsx`** với mỗi danh mục một sheet riêng, hoặc **CSV** gộp chung có cột danh mục. Không cần Node, Python, tài khoản trung gian hay API key để sử dụng.
 
@@ -28,11 +28,12 @@ shopee-category-crawler/
 │   ├── popup.css                # Định kiểu popup
 │   ├── popup.js                 # Điều khiển UI, lưu lựa chọn danh mục, tải XLSX/CSV/JSON log
 │   └── icons/                   # Biểu tượng extension (16.png, 48.png, 128.png)
-├── tests/                       # 58 bài kiểm thử tự động (Node test runner + jsdom)
+├── tests/                       # Bộ kiểm thử tự động (Node test runner + jsdom)
 │   ├── adapter.test.cjs         # 9 test: trích xuất DOM, giá, đã bán, phân trang, chẩn đoán
-│   ├── categories.test.cjs      # 2 test: chuẩn hóa URL danh mục & gom nhóm (không cần jsdom)
-│   ├── controller.test.cjs      # 18 test: điều phối bền vững, checkpoint, log, chuyển danh mục (không cần jsdom)
-│   ├── runner.test.cjs          # 10 test: cuộn tải muộn, placeholder, timeout (không cần jsdom)
+│   ├── categories.test.cjs      # 3 test: chuẩn hóa URL danh mục & gom nhóm (không cần jsdom)
+│   ├── controller.test.cjs      # 21 test: điều phối bền vững, sharding, alarm, log (không cần jsdom)
+│   ├── runner.test.cjs          # 12 test: cuộn tải muộn, placeholder, timeout (không cần jsdom)
+│   ├── p0-regressions.test.cjs  # 7 test: hồi quy P0 (MV3, adapter, export, policy — không cần jsdom)
 │   ├── export.test.cjs          # 8 test: XLSX nhiều sheet, tên sheet hợp lệ, CSV chống công thức
 │   ├── popup.test.cjs           # 5 test: chọn preset/URL, tab Log, render an toàn bằng textContent
 │   ├── integration.test.cjs     # 3 test: tích hợp background + content + adapter + runner (3 trang)
@@ -92,19 +93,15 @@ Bạn có thể cài trực tiếp từ thư mục mã nguồn của repository 
 
 ### Cách 2: Đóng gói và cài từ file phát hành `.zip`
 
-1. Đóng gói file `.zip` từ gốc repository (yêu cầu Python 3, thư viện `Pillow` và `node` trong `PATH`). Cần tạo trước thư mục đích `output/` vì `scripts/package.py` không tự tạo thư mục cha:
+1. Đóng gói file `.zip` từ gốc repository (chỉ cần Python 3 thư viện chuẩn và `node` trong `PATH`; script tự tạo thư mục `output/`, tự đọc UTF-8 và kiểm tra đồng bộ phiên bản):
 
-   Trên Windows PowerShell (đặt `PYTHONUTF8=1` để đọc đúng UTF-8 tiếng Việt):
-   ```powershell
-   New-Item -ItemType Directory -Force output | Out-Null
-   $env:PYTHONUTF8=1
-   python scripts/package.py output/crawler-Shoppe-v1.1.1.zip
-   ```
-
-   Trên macOS / Linux / Git Bash:
    ```bash
-   mkdir -p output
+   # Đóng gói bản đầy đủ (mặc định tạo output/crawler-Shoppe-v1.1.1.zip)
+   python scripts/package.py
+
+   # Hoặc chỉ định đường dẫn đầu ra / đóng gói gọn cho Chrome Web Store (--runtime-only)
    python scripts/package.py output/crawler-Shoppe-v1.1.1.zip
+   python scripts/package.py --runtime-only output/crawler-Shoppe-v1.1.1-runtime.zip
    ```
    File ZIP tạo ra đặt toàn bộ tệp chạy (`manifest.json`, `*.js`, `popup.*`, `icons/`) ở gốc ZIP, kèm `HUONG-DAN.md`, `KIEM-THU.md` và bản sao mã nguồn trong `development/`.
 2. Giải nén **crawler-Shoppe-v1.1.1.zip** vào một thư mục cố định, ví dụ `C:\dev\Shopee-Crawler`.
@@ -186,32 +183,33 @@ Danh mục Shopee có thể thay đổi trong lúc quét; kết quả phản án
 
 - **Host permissions:** chỉ khai báo `https://shopee.vn/*` và `https://www.shopee.vn/*`.
 - **Permissions:**
-  - `storage` & `unlimitedStorage`: lưu tiến độ, dữ liệu nhiều danh mục và nhật ký cục bộ trên máy người dùng (xem [tài liệu Chrome Storage](https://developer.chrome.com/docs/extensions/reference/api/storage#storage_areas)).
-  - `tabs`: kiểm tra tab hiện tại, điều hướng trang kế tiếp (`chrome.tabs.update`), hủy luồng trang cũ (`chrome.tabs.sendMessage`) và theo dõi đóng/đổi URL tab phiên.
+  - `alarms`: đặt bộ giám sát 45 giây cho `NAVIGATION_TIMEOUT` để vẫn phát hiện treo chuyển trang ngay cả khi đóng popup.
+  - `storage` & `unlimitedStorage`: lưu tiến độ, dữ liệu nhiều danh mục theo từng phân mảnh (`crawl:meta` + `crawl:rows:<index>`) và nhật ký cục bộ trên máy người dùng (xem [tài liệu Chrome Storage](https://developer.chrome.com/docs/extensions/reference/api/storage#storage_areas)).
+  - `tabs`: kiểm tra tab hiện tại, điều hướng trang kế tiếp (`chrome.tabs.update`), hủy/đánh thức luồng tab phiên (`chrome.tabs.sendMessage`) và theo dõi đóng/đổi URL tab phiên.
 - **Quyền riêng tư:** không đọc cookie, không gửi dữ liệu ra máy chủ bên ngoài, không chèn script từ CDN. Bản HTML gốc của tài khoản không nằm trong repository hay gói phát hành; fixture trong `tests/fixtures/category.html` chỉ giữ phần danh mục đã lược bỏ script và dữ liệu cá nhân.
 
 ---
 
 ## Phát triển, Kiểm thử & Đóng gói
 
-Extension viết bằng JavaScript thuần, **không cần bước build**. Yêu cầu **Node.js 20+** cho bộ test và **Python 3 + Pillow** cho script đóng gói.
+Extension viết bằng JavaScript thuần, **không cần bước build**. Yêu cầu **Node.js 20+** cho bộ test và **Python 3** (chỉ dùng thư viện chuẩn) cho script đóng gói.
 
 ```bash
 # 1. Cài devDependencies (jsdom@26.1.0)
 npm ci
 
-# 2. Chạy toàn bộ 58 bài kiểm thử (8 file)
+# 2. Chạy toàn bộ 71 bài kiểm thử (9 file)
 npm test
 
-# 3. Hoặc chạy nhanh 30 bài unit test thuần không cần node_modules
-node --test tests/categories.test.cjs tests/controller.test.cjs tests/runner.test.cjs
+# 3. Hoặc chạy nhanh 43 bài unit test thuần không cần node_modules
+node --test tests/categories.test.cjs tests/controller.test.cjs tests/runner.test.cjs tests/p0-regressions.test.cjs
 
 # 4. Kiểm tra cú pháp toàn bộ file JS của extension (bash / git-bash)
 for f in extension/*.js; do node --check "$f"; done
 
-# 5. Đóng gói bản phát hành ZIP (tạo trước thư mục output/)
-mkdir -p output
-python scripts/package.py output/crawler-Shoppe-v1.1.1.zip
+# 5. Đóng gói bản phát hành ZIP (hoặc --runtime-only chỉ gồm mã chạy extension)
+python scripts/package.py
+python scripts/package.py --runtime-only
 ```
 
 Trên Windows PowerShell:
@@ -220,10 +218,9 @@ Trên Windows PowerShell:
 # Kiểm tra cú pháp JS
 Get-ChildItem extension\*.js | ForEach-Object { node --check $_.FullName }
 
-# Đóng gói bản phát hành ZIP (tạo trước output/ và đặt PYTHONUTF8=1 để tránh lỗi mã hóa UTF-8 trên Windows)
-New-Item -ItemType Directory -Force output | Out-Null
-$env:PYTHONUTF8=1
+# Đóng gói bản phát hành ZIP (tự tạo output/ và dùng UTF-8 chuẩn)
 python scripts/package.py output/crawler-Shoppe-v1.1.1.zip
+python scripts/package.py --runtime-only output/crawler-Shoppe-v1.1.1-runtime.zip
 ```
 
 Xem chi tiết kết quả kiểm chứng và giới hạn xác minh tại [`TEST-REPORT.md`](TEST-REPORT.md) (tệp `KIEM-THU.md` trong gói phát hành ZIP) và nhật ký triển khai tại [`PROGRESS.md`](PROGRESS.md).
